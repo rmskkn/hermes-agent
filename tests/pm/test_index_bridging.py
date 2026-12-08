@@ -104,6 +104,34 @@ def test_pip_conf_is_bridged_only_when_uv_has_no_index(clean_index_env, monkeypa
     assert "UV_INDEX_URL" not in env
 
 
+def test_pip_conf_extra_index_url_reaches_uv_as_fallback(clean_index_env, monkeypatch):
+    """A primary index scoped to internal packages relies on extra-index-url for anything
+    it does not host itself: a package present only on a secondary mirror or pypi.org, both
+    listed in pip.conf's fallback chain, must still reach uv as UV_EXTRA_INDEX_URL."""
+    pip_conf = clean_index_env / "pip.conf"
+    pip_conf.write_text(
+        "[global]\n"
+        "index-url = https://primary.example/simple\n"
+        "extra-index-url = https://secondary.example/simple\n"
+        "\thttps://pypi.org/simple\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("PIP_CONFIG_FILE", str(pip_conf))
+
+    env = _base_environment()
+
+    assert env["UV_INDEX_URL"] == "https://primary.example/simple"
+    assert env["UV_EXTRA_INDEX_URL"] == "https://secondary.example/simple https://pypi.org/simple"
+
+    monkeypatch.setenv("PIP_EXTRA_INDEX_URL", "https://env-wins.example/simple")
+    env = _base_environment()
+    assert env["UV_EXTRA_INDEX_URL"] == "https://env-wins.example/simple"
+
+    monkeypatch.setenv("UV_EXTRA_INDEX_URL", "https://explicit.example/simple")
+    env = _base_environment()
+    assert env["UV_EXTRA_INDEX_URL"] == "https://explicit.example/simple"
+
+
 def test_streamed_runs_do_not_request_uv_debug_output(tmp_path, monkeypatch):
     import io
     from pm import environment
