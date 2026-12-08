@@ -516,3 +516,36 @@ class TestFocusRegainRedraw:
         bare_cli._invalidate(min_interval=0.25)
 
         app.invalidate.assert_called_once()
+
+
+@pytest.mark.skipif(not hasattr(__import__("signal"), "SIGTSTP"), reason="Ctrl+Z suspend is Unix-only")
+class TestCtrlZResumeRedraw:
+    """After ``fg`` the viewport is refilled as Ctrl+L does: the transcript is repainted over the
+    shell's job-control lines, directly above the redrawn chrome."""
+
+    def test_refill_runs_after_run_in_terminal_finishes(self, bare_cli, monkeypatch):
+        from concurrent.futures import Future
+
+        import prompt_toolkit.application as pt_app
+
+        events = []
+        suspended = Future()
+
+        def fake_run_in_terminal(func):
+            events.append(("run_in_terminal", func))
+            return suspended
+
+        monkeypatch.setattr(pt_app, "run_in_terminal", fake_run_in_terminal)
+        monkeypatch.setattr(cli_mod.os, "write", lambda fd, data: events.append(("write", fd)))
+        monkeypatch.setattr(cli_mod.os, "kill", lambda pid, sig: events.append(("kill", pid, sig)))
+        bare_cli._force_full_redraw = lambda: events.append("redraw")
+
+        bare_cli._tui_handle_ctrl_z(MagicMock())
+        (_, suspend), = events
+        suspend()  # stops, then returns on fg; run_in_terminal still owns the screen here
+        assert "redraw" not in events
+
+        suspended.set_result(None)  # run_in_terminal restored the app
+
+        import signal
+        assert events[1:] == [("write", 1), ("kill", 0, signal.SIGTSTP), "redraw"]
