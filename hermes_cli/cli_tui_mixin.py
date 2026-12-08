@@ -1098,7 +1098,9 @@ class CLITuiMixin:
             event.app.invalidate()
 
     def _tui_handle_ctrl_z(self, event):
-        """Ctrl+Z suspends the process (Unix only)."""
+        """Ctrl+Z suspends the process (Unix only). After ``fg`` the viewport is refilled from
+        output history, as Ctrl+L does: the shell's job-control lines would otherwise sit
+        between the transcript and the redrawn chrome."""
         from cli import _DIM, _RST, _cprint
         if sys.platform == 'win32':
             _cprint(f"\n{_DIM}{t('cli.tui.suspend_unsupported')}{_RST}")
@@ -1112,8 +1114,9 @@ class CLITuiMixin:
 
         def _suspend():
             os.write(1, msg.encode())
-            os.kill(0, _sig.SIGTSTP)
-        run_in_terminal(_suspend)
+            os.kill(0, _sig.SIGTSTP)  # returns once the shell resumes the job
+        # Done after run_in_terminal's own resume redraw, which would repaint over a refill.
+        run_in_terminal(_suspend).add_done_callback(lambda _f: self._force_full_redraw())
 
     def _tui_handle_ctrl_d(self, event):
         """Ctrl+D deletes under the cursor (readline); exits only on empty input (pending images count),
