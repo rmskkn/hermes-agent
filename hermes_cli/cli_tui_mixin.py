@@ -1116,7 +1116,7 @@ class CLITuiMixin:
             os.write(1, msg.encode())
             os.kill(0, _sig.SIGTSTP)  # returns once the shell resumes the job
         # Done after run_in_terminal's own resume redraw, which would repaint over a refill.
-        run_in_terminal(_suspend).add_done_callback(lambda _f: self._force_full_redraw())
+        run_in_terminal(_suspend).add_done_callback(lambda _f: self._force_full_redraw())  # ty: ignore[missing-attribute]  # CLITerminalMixin
 
     def _tui_handle_ctrl_d(self, event):
         """Ctrl+D deletes under the cursor (readline); exits only on empty input (pending images count),
