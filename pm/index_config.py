@@ -110,6 +110,23 @@ def pip_conf_index_url(env: Mapping[str, str]) -> str | None:
         return None
 
 
+def pip_conf_extra_index_urls(env: Mapping[str, str]) -> list[str]:
+    """``extra-index-url`` from the same pip.conf ``pip_conf_index_url`` reads, split on
+    whitespace as pip does (one URL per line, or several on one line). A primary index
+    scoped to internal packages (production Artifactory, an air-gapped mirror) relies on
+    this list for anything it does not host itself; without it, uv only ever sees
+    ``index-url`` and fails every dependency the primary index does not carry."""
+    parser = configparser.RawConfigParser()
+    try:
+        parser.read(str(path) for path in pip_config_candidates(env))
+        if not parser.has_section("global"):
+            return []
+        raw = parser.get("global", "extra-index-url", fallback="")
+    except configparser.Error:
+        return []
+    return raw.split()
+
+
 NPM_PUBLIC_REGISTRY = "https://registry.npmjs.org/"
 
 
@@ -247,7 +264,11 @@ def npm_registry_url(url: str, env: Mapping[str, str]) -> str:
 def bridged_index_settings(ambient: Mapping[str, str]) -> dict[str, str]:
     """The uv index/transport settings *ambient* asks for, pip knobs translated.
 
-    ``PIP_INDEX_URL`` beats pip.conf, as in pip; any explicit uv index knob beats both.
+    ``PIP_INDEX_URL`` beats pip.conf, as in pip; any explicit uv index knob beats both. Same
+    order for ``extra-index-url``: without it, a primary index scoped to internal packages
+    (production Artifactory, an air-gapped mirror) is the only index uv ever sees, and uv
+    fails every dependency that index does not host itself, even though pip.conf's own
+    fallback chain would have found it.
     """
     settings = {key: value for key, value in ambient.items() if is_forwarded(key)}
     if not any(settings.get(key) for key in _UV_INDEX_KNOBS):
@@ -258,4 +279,8 @@ def bridged_index_settings(ambient: Mapping[str, str]) -> dict[str, str]:
         value = (ambient.get(pip_key) or "").strip()
         if value and not settings.get(uv_key):
             settings[uv_key] = value
+    if not settings.get("UV_EXTRA_INDEX_URL"):
+        extra_urls = pip_conf_extra_index_urls(ambient)
+        if extra_urls:
+            settings["UV_EXTRA_INDEX_URL"] = " ".join(extra_urls)
     return settings
