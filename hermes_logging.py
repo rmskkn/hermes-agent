@@ -236,11 +236,16 @@ def _is_unavailable_log_stream(exc: BaseException | None) -> bool:
     )
 
 
-# Third-party loggers that are noisy at DEBUG/INFO level.
+# Third-party loggers that are noisy at DEBUG/INFO level. botocore/boto3 (AWS Bedrock provider)
+# log full HTTP request/response bodies at DEBUG — including the entire conversation history,
+# system prompt and tool schemas, verbatim, as multi-megabyte single lines per API call. That's
+# both unbounded log growth and a conversation-content leak onto disk; pin them at WARNING same
+# as every other SDK transport logger here.
 _NOISY_LOGGERS = (
     "openai", "openai._base_client", "httpx", "httpx2", "httpcore", "asyncio", "hpack",
     "hpack.hpack", "grpc", "modal", "urllib3", "urllib3.connectionpool", "websockets",
-    "charset_normalizer", "markdown_it",
+    "charset_normalizer", "markdown_it", "botocore", "botocore.endpoint", "botocore.hooks",
+    "botocore.parsers", "boto3",
 )
 
 
