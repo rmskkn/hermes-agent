@@ -34,6 +34,19 @@ def _resolve_bedrock_arm(req: _ResolveRequest) -> _ResolveResult:
     return _route_client(req, client, final_model) if client is not None else (None, None)
 
 
+def _named_custom_api_mode(original_provider: str, provider: str) -> str:
+    """Canonical ``api_mode`` of the named entry ``_resolve_named_custom_branch`` would pick, else ``""``."""
+    from agent.auxiliary_client import _EXPLICIT_PROVIDER_BRANCHES, _LOCAL_SERVER_ALIASES, _canonical_api_mode
+    if provider in _EXPLICIT_PROVIDER_BRANCHES and original_provider.removeprefix("custom:") not in _LOCAL_SERVER_ALIASES:
+        return ""
+    from hermes_cli.runtime_provider import _get_named_custom_provider
+    try:
+        entry = (original_provider != provider and _get_named_custom_provider(original_provider)) or _get_named_custom_provider(provider)
+    except Exception:  # health: allow BLE001 -- config may not be loaded yet (early import paths, tests)
+        return ""
+    return _canonical_api_mode(str((entry or {}).get("api_mode") or "")).lower()
+
+
 def _log_once_debug(seen: set, key: str, msg: str, *args: object) -> None:
     if key not in seen:
         seen.add(key)

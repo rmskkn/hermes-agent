@@ -4581,8 +4581,7 @@ def _build_bedrock_client(provider: str, model: Optional[str], *, raw_codex: boo
         logger.debug("resolve_provider_client: bedrock-openai (%s, %s)", final_model, region)
         return (client if raw_codex else CodexAuxiliaryClient(client, final_model)), final_model
     base_url = f"https://bedrock-runtime.{region}.amazonaws.com"
-    # AnthropicBedrock supports SigV4 only; bearer-authenticated gateways use Converse.
-    if is_anthropic_bedrock_model(final_model) and not resolve_bedrock_bearer_token():
+    if is_anthropic_bedrock_model(final_model) and not resolve_bedrock_bearer_token():  # SigV4 only; bearer gateways use Converse
         try:
             real_client = build_anthropic_bedrock_client(region)
         except ImportError as exc:
@@ -5235,11 +5234,11 @@ def resolve_provider_client(
         provider, original_provider, model, async_mode, raw_codex,
         explicit_base_url, explicit_api_key, api_mode, main_runtime, is_vision, task, pool_choice,
     )
+    from agent.auxiliary_client_registry import _resolve_bedrock_arm, _named_custom_api_mode  # no OpenAI wire
+    if (api_mode or _named_custom_api_mode(original_provider, provider)) == "bedrock_converse": return _resolve_bedrock_arm(req)
     branch = _EXPLICIT_PROVIDER_BRANCHES.get(provider)
     alias_identity = original_provider.removeprefix("custom:")
-    # A configured provider whose name collides with a local-server alias is still a named
-    # provider. Resolve it before the alias's generic ``custom`` branch, which otherwise loses
-    # the configured base_url and can fall through to an unrelated credentialed provider.
+    # A same-named local-server alias resolves here first, keeping its own base_url/credential.
     if branch is None or alias_identity in _LOCAL_SERVER_ALIASES:
         try:
             result = _resolve_named_custom_branch(req)
