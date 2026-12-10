@@ -168,3 +168,37 @@ def test_global_switch_clears_context_pin_owned_by_previous_route(monkeypatch):
     model = read_user_config_raw(config_path)["model"]
     assert "context_length" not in model
     assert model["base_url"] == result.base_url
+
+
+def test_switch_to_key_cmd_route_does_not_pin_callable_as_explicit_key(monkeypatch):
+    """A key_cmd route's switch result carries a CommandTokenSource. The next credential
+    re-resolution passes ``_explicit_api_key`` to a resolver that only accepts a literal key, so the
+    callable must stay on ``api_key`` and never become the explicit override."""
+    import cli as cli_mod
+    from agent.command_token_source import CommandTokenSource
+
+    monkeypatch.setattr(cli_mod, "_cprint", lambda *_a, **_k: None)
+    monkeypatch.setattr(cli_mod, "save_config_value", lambda *a, **k: None)
+    source = CommandTokenSource("echo token", "bedrock")
+    cli = _StubCLI()
+    cli._explicit_api_key = "sk-previous-route"
+    result = ModelSwitchResult(
+        success=True,
+        new_model="global.anthropic.claude-sonnet-5",
+        target_provider="bedrock",
+        provider_changed=True,
+        api_key=source,
+        base_url="https://gateway.example/bedrock/project/demo",
+        api_mode="bedrock_converse",
+        warning_message="",
+        provider_label="bedrock",
+        resolved_via_alias=False,
+        capabilities=None,
+        model_info=_FakeModelInfo(),
+        is_global=False,
+    )
+    with patch("agent.model_metadata.get_model_context_length", return_value=200_000):
+        cli_mod.HermesCLI._apply_model_switch_result(cli, result, False)
+
+    assert cli._explicit_api_key is None
+    assert cli.api_key is source

@@ -860,7 +860,8 @@ class CLIModelSwitchMixin:
         self.requested_provider = result.target_provider
         # Always overwrite explicit overrides so stale credentials from the previous provider
         # (e.g. Ollama api_key/base_url) don't leak into the next resolution.
-        self._explicit_api_key = result.api_key
+        # The resolver takes a literal key only; a callable (key_cmd / Entra) is re-minted from config.
+        self._explicit_api_key = result.api_key if isinstance(result.api_key, str) else None
         self._explicit_base_url = result.base_url
         if result.api_key:
             self.api_key = result.api_key
