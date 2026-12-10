@@ -96,7 +96,8 @@ def _reset_model_to_config_default(cli, silent: bool) -> None:
         cli.model = r.new_model
         cli.provider = r.target_provider
         cli.requested_provider = r.target_provider
-        cli._explicit_api_key = r.api_key
+        # The resolver takes a literal key only; a callable (key_cmd / Entra) is re-minted from config.
+        cli._explicit_api_key = r.api_key if isinstance(r.api_key, str) else None
         cli._explicit_base_url = r.base_url
         if r.api_key:
             cli.api_key = r.api_key
