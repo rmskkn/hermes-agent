@@ -96,3 +96,24 @@ class BedrockGatewayModelValidationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BedrockConverseViaCustomProviderValidationTests(unittest.TestCase):
+    """A named ``providers.<x>`` entry with ``api_mode: bedrock_converse`` resolves the active
+    runtime as provider "custom" (#117743 precedent), landing in ``_validate_custom`` rather than
+    the native-bedrock ladder branch above. Its wire is boto3 Converse, not an OpenAI-compatible
+    REST API, so GET /models never succeeds there either."""
+
+    def validate(self, model):
+        from hermes_cli.models_validate import validate_requested_model
+
+        return validate_requested_model(
+            model, "custom", api_key="test-bearer", base_url=URLS[1], api_mode="bedrock_converse")
+
+    def test_unreachable_models_endpoint_is_accepted_and_persisted_unverified(self):
+        with patch("hermes_cli.models.probe_api_models",
+                   return_value={"models": None, "probed_url": f"{URLS[1]}/models"}):
+            result = self.validate(MODELS[0])
+        self.assertEqual(result["accepted"], True)
+        self.assertEqual(result["persist"], True)
+        self.assertIn("accepted without verification", result["message"])
