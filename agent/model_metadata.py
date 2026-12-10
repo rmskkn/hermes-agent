@@ -1964,8 +1964,8 @@ def _bedrock_probe_failed_recently(key: tuple) -> bool:
     return key in _BEDROCK_PROBE_FAILURE_CACHE
 
 
-def _is_bedrock_context(base_url: str, provider: str = "") -> bool:
-    return provider == "bedrock" or bool(
+def _is_bedrock_context(base_url: str, provider: str = "", api_mode: str = "") -> bool:
+    return provider == "bedrock" or api_mode == "bedrock_converse" or bool(  # provider often "custom" for a named entry
         base_url and base_url_hostname(base_url).startswith("bedrock-runtime.")
         and base_url_host_matches(base_url, "amazonaws.com")
     )
@@ -2183,7 +2183,7 @@ def _resolve_provider_aware_context_length(model: str, base_url: str, api_key: s
 @records_context_defaults
 def get_model_context_length(
     model: str, base_url: str = "", api_key: str = "", config_context_length: int | None = None,
-    provider: str = "", custom_providers: list | None = None,
+    provider: str = "", custom_providers: list | None = None, api_mode: str = "",
 ) -> int:
     """Context length for a model. Resolution order: 0 config override / MoA aggregator /
     model_overrides / custom_providers / endpoint-scoped; 1 persistent cache (Nous, LM
@@ -2234,7 +2234,7 @@ def get_model_context_length(
     context = profile.get_model_context_length(model) if profile else None
     if type(context) is int and context > 0:
         return context
-    is_bedrock_context = _is_bedrock_context(base_url, provider)
+    is_bedrock_context = _is_bedrock_context(base_url, provider, api_mode)
     # A Codex Responses route is keyed on its transport, not its host: behind a proxy
     # (HERMES_CODEX_BASE_URL, model.base_url, custom api_mode: codex_responses) the URL looks
     # generic while the window is still the Codex OAuth one (#116191).
@@ -2297,12 +2297,12 @@ def get_model_context_length(
     return DEFAULT_FALLBACK_CONTEXT
 
 
-async def get_model_context_length_async(model: str, base_url: str = "", api_key: str = "", config_context_length: int | None = None, provider: str = "", custom_providers: list | None = None) -> int:
+async def get_model_context_length_async(model: str, base_url: str = "", api_key: str = "", config_context_length: int | None = None, provider: str = "", custom_providers: list | None = None, api_mode: str = "") -> int:
     """get_model_context_length on a worker thread (its blocking HTTP would stall the event loop)."""
     import asyncio
     return await asyncio.to_thread(
         get_model_context_length, model, base_url=base_url, api_key=api_key,
-        config_context_length=config_context_length, provider=provider, custom_providers=custom_providers)
+        config_context_length=config_context_length, provider=provider, custom_providers=custom_providers, api_mode=api_mode)
 
 
 # CJK/Hangul/Kana codepoints (~1 token each), counted in one C-level regex pass: Hangul

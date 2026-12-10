@@ -198,7 +198,8 @@ def _print_switch_summary(cli, result, old_model, *, one_turn: bool, strict_cont
             base_url=result.base_url or cli.base_url or "",
             api_key=result.api_key or cli.api_key or "", model_info=mi,
             config_context_length=getattr(agent, "_config_context_length", None) if agent else None,
-            custom_providers=getattr(agent, "_custom_providers", None) if agent else None)
+            custom_providers=getattr(agent, "_custom_providers", None) if agent else None,
+            api_mode=result.api_mode or getattr(cli, "api_mode", "") or "")
     except Exception:
         if strict_context:
             raise
