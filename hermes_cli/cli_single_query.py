@@ -451,12 +451,18 @@ def _install_single_query_signal_handlers(cli):
 
     def _signal_handler_q(signum, frame):
         import cli as _cli_mod
-        # A second signal landing while the first one's unwind is still in flight (e.g. inside
-        # _tui_shutdown's thread.join) has nothing downstream set up to catch another
-        # KeyboardInterrupt -- it would escape the finally block as a raw traceback instead of a
-        # clean exit. Treat a repeat as "stop now": skip the unwind and hard-exit directly.
-        already_unwinding = _cli_mod._signal_watchdog_armed
         logger.debug("Received signal %s in single-query mode", signum)
+        # Ctrl+C during the TUI's "Shutting down…" teardown or _run_cleanup: let the teardown finish
+        # (session finalize, memory-provider shutdown, exit summary). Raising KeyboardInterrupt here
+        # would escape the cleanup as a raw traceback. The armed watchdog keeps the wait bounded.
+        if _cli_mod._cleanup_in_progress or getattr(cli, "_tui_shutdown_started", False):
+            _arm_exit_watchdog_on_shutdown_signal()
+            return
+        # A second signal landing while the first one's unwind is still in flight (before teardown
+        # starts) has nothing downstream set up to catch another KeyboardInterrupt -- it would escape
+        # the finally block as a raw traceback instead of a clean exit. Treat a repeat as "stop now":
+        # skip the unwind and hard-exit directly.
+        already_unwinding = _cli_mod._signal_watchdog_armed
         _arm_exit_watchdog_on_shutdown_signal()  # covers wedges in the unwind below
         if already_unwinding:
             _flush_logging_and_stdio()
