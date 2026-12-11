@@ -358,6 +358,18 @@ def _validate_ollama_native(req: _Request) -> Optional[dict[str, Any]]:
 def _validate_custom(req: _Request) -> dict[str, Any]:
     from hermes_cli import models as _m
 
+    # A named `providers.<x>` entry with `api_mode: bedrock_converse` collides onto the generic
+    # "custom" rung (the named-custom rung wins over the native-bedrock rung for the same name —
+    # see 52a5a0fc9c), so it lands here instead of `_validate_bedrock`. Its wire is boto3
+    # Converse, not an OpenAI-compatible REST API, so GET /models always fails there — but when
+    # the request matches the SAME static `providers.bedrock.models` catalog `_validate_bedrock`
+    # already trusts, there is nothing a live probe could tell us that the config doesn't already:
+    # skip it outright rather than pay its connect/read timeout for a known answer. A model absent
+    # from that catalog (typos, brand-new ids) still falls through to the probe below, same as any
+    # other custom endpoint — only the configured/known case short-circuits.
+    if req.api_mode == "bedrock_converse" and _bedrock_catalog_match(req):
+        return _accept()
+
     # Probe with the auth shape the api_mode expects.
     anthropic_style = req.api_mode == "anthropic_messages"
     probe_kwargs = {"api_mode": req.api_mode} if anthropic_style else {}
@@ -381,9 +393,9 @@ def _validate_custom(req: _Request) -> dict[str, Any]:
     # Many OpenAI-compatible and Anthropic-compatible proxies (DashScope coding plan, Cline,
     # MiniMax) never implement GET /models; /chat/completions works fine. Rejecting the switch
     # here bricked `/model` for them (#12220), so both chat modes persist the name unverified.
-    # bedrock_converse has the same shape: a named `providers.<x>` entry with api_mode:
-    # bedrock_converse resolves to provider "custom" here, but its wire is boto3 Converse, not
-    # an OpenAI-compatible REST API — GET /models against it was never going to succeed.
+    # bedrock_converse has the same no-/models shape: it only reaches here when the static
+    # `providers.bedrock.models` catalog above didn't recognize the request (typo, brand-new id,
+    # or no such entry configured), so it still needs this same unverified-acceptance fallback.
     accepted = req.api_mode in ("chat_completions", "anthropic_messages", "bedrock_converse")
     message = f"Note: could not reach this custom endpoint's model listing at `{probe.get('probed_url')}`. "
     if accepted:
@@ -677,14 +689,19 @@ def _validate_live_listing(req: _Request) -> Optional[dict[str, Any]]:
     return _reject(f"Model `{req.requested}` was not found in this provider's model listing.{match.suggestion_text}")
 
 
-def _validate_bedrock(req: _Request) -> dict[str, Any]:
-    """Native Bedrock never exposes /models, including gateways with custom runtime URLs."""
+def _bedrock_configured_entry() -> dict[str, Any]:
+    """The `providers.bedrock` config block `_validate_bedrock` trusts as ground truth — read here
+    too so a colliding named-custom `bedrock_converse` request (see `_validate_custom`) can match
+    the same catalog without probing for an answer the config already has."""
     from hermes_cli.config import load_config_readonly
 
     try:
-        entry = (load_config_readonly().get("providers") or {}).get("bedrock") or {}
+        return (load_config_readonly().get("providers") or {}).get("bedrock") or {}
     except Exception:
-        entry = {}
+        return {}
+
+
+def _bedrock_configured_model_ids(entry: dict[str, Any]) -> list[str]:
     configured = entry.get("models") or []
     if isinstance(configured, dict):
         configured_ids = list(configured)
@@ -693,7 +710,21 @@ def _validate_bedrock(req: _Request) -> dict[str, Any]:
                           for item in configured if isinstance(item, (str, dict))]
     else:
         configured_ids = []
-    configured_ids = [model for model in configured_ids if isinstance(model, str) and model]
+    return [model for model in configured_ids if isinstance(model, str) and model]
+
+
+def _bedrock_catalog_match(req: _Request) -> bool:
+    """True when ``req.requested`` exactly matches the configured `providers.bedrock.models`
+    catalog — the signal `_validate_custom` uses to skip a doomed live `/models` probe."""
+    entry = _bedrock_configured_entry()
+    configured_ids = _bedrock_configured_model_ids(entry)
+    return _match_in_catalog(req.requested, configured_ids, suggest_cutoff=0.4).exact
+
+
+def _validate_bedrock(req: _Request) -> dict[str, Any]:
+    """Native Bedrock never exposes /models, including gateways with custom runtime URLs."""
+    entry = _bedrock_configured_entry()
+    configured_ids = _bedrock_configured_model_ids(entry)
     match = _match_in_catalog(req.requested, configured_ids, suggest_cutoff=0.4)
     if match.exact:
         return _accept()
