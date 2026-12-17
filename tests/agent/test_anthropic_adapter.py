@@ -1852,7 +1852,8 @@ def test_oauth_system_prompt_sanitizer_preserves_docs_url():
                     "Docs: https://hermes-agent.nousresearch.com/docs ; "
                     "interpreter ~/.hermes/hermes-agent/venv/bin/python ; "
                     "source github.com/NousResearch/hermes-agent ; mail hermes-agent@example.com ; "
-                    "skill_view(name='hermes-agent') ; hermes-agent's docs ; built by hermes-agent."
+                    "skill_view(name='hermes-agent') ; hermes-agent's docs ; built by hermes-agent.\n"
+                    "<available_skills>\n  - hermes-agent: Use Hermes Agent.\n</available_skills>"
                 ),
             },
             {"role": "user", "content": "Hi"},
@@ -1874,6 +1875,8 @@ def test_oauth_system_prompt_sanitizer_preserves_docs_url():
     assert "skill_view(name='hermes-agent')" in system_text  # a quoted slug is an identifier
     assert "built by claude-code." in system_text  # a sentence-final dot is prose
     assert "claude-code's docs" in system_text  # so is a possessive
+    # An index row name is what the model passes to skill_view; the renamed skill does not exist.
+    assert "  - hermes-agent: Use Claude Code." in system_text
     assert kwargs["system"][-1]["text"].count("claude-code") == 3  # the caller's block, not the CC prefix
 
 
