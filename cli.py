@@ -484,17 +484,21 @@ def _run_cleanup(*, notify_session_finalize: bool = True):
         _reset_terminal_input_modes_on_exit()
 
         for step, swallow in _CLEANUP_STEPS:
-            with suppress(swallow):
+            with suppress(*swallow):
                 globals()[step]()
         if notify_session_finalize:
             cleanup_session_id = _active_agent_ref.session_id if _active_agent_ref else None
             if _should_emit_cleanup_session_finalize(cleanup_session_id):
-                # Printed by _print_exit_summary, which clears the screen first.
-                _session_end_messages.extend(
-                    _notify_session_finalize(session_id=cleanup_session_id, platform="cli", reason="shutdown"))
+                # Printed by _print_exit_summary, which clears the screen first. A stray Ctrl+C here
+                # (a plugin's sqlite COMMIT) must not skip the memory shutdown below.
+                try:
+                    _session_end_messages.extend(
+                        _notify_session_finalize(session_id=cleanup_session_id, platform="cli", reason="shutdown"))
+                except (Exception, KeyboardInterrupt) as e:
+                    logger.warning("CLI cleanup session finalize failed: %s", e, exc_info=True)
         try:
             _shutdown_agent_memory_provider(_active_agent_ref)
-        except Exception as e:
+        except (Exception, KeyboardInterrupt) as e:
             logger.warning("CLI cleanup memory shutdown failed: %s", e, exc_info=True)
     finally:
         _cleanup_in_progress = False
@@ -957,7 +961,7 @@ class HermesCLI(CLIBacktrackMixin, CLIInitMixin, CLITuiRuntimeMixin, CLIProcessN
             return
         try:
             lease.release()
-        except Exception:
+        except (Exception, KeyboardInterrupt):  # a stray Ctrl+C mid-fsync must not crash the exit
             logger.debug("Failed to release active session slot", exc_info=True)
         finally:
             self._active_session_lease = None

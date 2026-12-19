@@ -151,8 +151,10 @@ def _shutdown_cached_aux_clients() -> None:
 # Async delegations and MCP servers live in the gateway, which owns their lifetime: a CLI exit
 # neither interrupts the delegations nor tears down MCP servers.
 _CLEANUP_STEPS = (
-    ("_stop_cli_wake_word", Exception), ("_cleanup_all_terminals", Exception),
-    ("_cleanup_all_browsers", Exception), ("_shutdown_cached_aux_clients", Exception),
+    ("_stop_cli_wake_word", (Exception, KeyboardInterrupt)),
+    ("_cleanup_all_terminals", (Exception, KeyboardInterrupt)),
+    ("_cleanup_all_browsers", (Exception, KeyboardInterrupt)),
+    ("_shutdown_cached_aux_clients", (Exception, KeyboardInterrupt)),
 )
 
 
