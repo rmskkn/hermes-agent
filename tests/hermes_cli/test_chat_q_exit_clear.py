@@ -73,6 +73,30 @@ def test_print_exit_summary_still_clears_in_interactive_path(monkeypatch):
     )
 
 
+@pytest.mark.parametrize("yaml_text, clears", [
+    ("display:\n  clear_on_exit: false\n", False),
+    ("display:\n  skin: default\n", True),
+])
+def test_clear_on_exit_config_gates_the_interactive_clear(monkeypatch, yaml_text, clears):
+    """display.clear_on_exit: false keeps the terminal's scrollback; unset keeps the clear."""
+    from hermes_cli.cli_config_load import load_cli_config
+    from hermes_constants import get_hermes_home
+
+    (get_hermes_home() / "config.yaml").write_text(yaml_text, encoding="utf-8")
+    monkeypatch.setattr(cli_mod, "CLI_CONFIG", load_cli_config())
+    calls = []
+
+    class FakeCLI:
+        conversation_history = []
+
+        def _clear_terminal_on_exit(self):
+            calls.append("clear")
+
+    cli_mod.HermesCLI._print_exit_summary(FakeCLI())
+
+    assert (calls == ["clear"]) is clears
+
+
 # ── #116904: the escape-sequence fallback must not go through os.system() ───
 
 def _fallback_cli():

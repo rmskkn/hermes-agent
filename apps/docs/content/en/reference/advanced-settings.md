@@ -73,6 +73,7 @@ The second command changes the number of saved output files per job. Use `hermes
 |---|---|---|
 | `display.battery` | `false` | Show battery status when a battery is available. |
 | `display.busy_steer_ack_enabled` | `true` | Acknowledge a steering message sent while a turn is busy. |
+| `display.clear_on_exit` | `true` | Classic CLI: clear the screen and the terminal's scrollback before the exit summary. Set to `false` to keep your scrollback, including what was there before Hermes started (in tmux, the clear drops the pane's whole history). |
 | `display.cli_refresh_interval` | `1.0` | Classic CLI refresh interval in seconds. |
 | `display.ephemeral_system_ttl` | `0` | Delete short-lived system notices after this many seconds on supported platforms. Zero leaves them in place. |
 | `display.friendly_tool_labels` | `true` | Use readable names for known tools in progress updates. |

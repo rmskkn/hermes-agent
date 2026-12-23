@@ -858,6 +858,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # Also clear terminal scrollback on classic-CLI full redraw/resize recovery; enable when a
         # terminal/tmux stack stamps stale prompt chrome into scrollback.
         "cli_rebuild_scrollback_on_redraw": False,
+        # Classic CLI: clear screen + scrollback (CSI 3J) before the exit summary. False keeps the
+        # terminal's history; the chrome is still erased by prompt_toolkit.
+        "clear_on_exit": True,
         "persist_prompts": True,  # one-line scrollback summary of resolved approval/clarify prompts
         "inline_diffs": True,     # inline diff previews for write_file/patch/skill_manage
         "inline_images": "auto",  # CLI/TUI transcript images (attachments, tool results): auto|kitty|iterm|unicode|off

@@ -1190,8 +1190,10 @@ class CLISessionMixin:
         Args: clear_screen: When True (default), clear the terminal screen and scrollback before printing
         the summary. See #38252, #53009.
         """
-        from cli import datetime
-        if clear_screen:
+        from cli import CLI_CONFIG, datetime
+        # display.clear_on_exit: false keeps the terminal's scrollback. ESC[3J wipes all of it, including
+        # what was there before Hermes started (a tmux pane drops its whole history).
+        if clear_screen and CLI_CONFIG.get("display", {}).get("clear_on_exit", True):
             # Clear the screen + scrollback before printing the summary so the live bottom chrome (status
             # bar, input box, separator rules) and the rest of the session transcript don't get stranded
             # above the exit summary (#38252). By this point app.run() has returned and prompt_toolkit has
