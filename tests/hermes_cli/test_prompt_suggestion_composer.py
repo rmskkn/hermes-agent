@@ -31,7 +31,7 @@ def cli(monkeypatch, state):
     cli.session_id = "sid"
     cli.conversation_history = [{"role": "user", "content": "ALPHA"}, {"role": "assistant", "content": "a1"}]
     cli._invalidate = lambda *a, **k: None
-    store = SimpleNamespace(connection=SimpleNamespace(states={"sid": state}))
+    store = SimpleNamespace(connection=SimpleNamespace(states={"sid": state}, state=lambda _sid: state))
     monkeypatch.setattr(gateway_tools_notify, "gateway_store", lambda _cli: store)
     return cli
 
@@ -43,11 +43,13 @@ async def _until(predicate):
 def _drive(cli, script):
     from prompt_toolkit.application import Application
     from prompt_toolkit.input import create_pipe_input
+    from prompt_toolkit.key_binding import KeyBindings
     from prompt_toolkit.layout import Layout
     from prompt_toolkit.output import DummyOutput
 
-    editor = cli._tui_build_input_area()
-    cli._input_area = editor
+    # The composer the production layout builder made: it is the one the key filters must read.
+    cli._tui_build_layout(KeyBindings())
+    editor = cli._input_area
 
     async def run():
         with create_pipe_input() as pipe:
