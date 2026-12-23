@@ -855,12 +855,9 @@ DEFAULT_CONFIG: dict[str, Any] = {
         # emulator misbehaves with replayed scrollback.
         "persistent_output": True,
         "persistent_output_max_lines": 200,
-        # Also clear terminal scrollback on classic-CLI full redraw/resize recovery; enable when a
-        # terminal/tmux stack stamps stale prompt chrome into scrollback.
+        # Also clear scrollback on classic-CLI redraw/resize recovery; enable when tmux stamps stale chrome into it.
         "cli_rebuild_scrollback_on_redraw": False,
-        # Classic CLI: clear screen + scrollback (CSI 3J) before the exit summary. False keeps the
-        # terminal's history; the chrome is still erased by prompt_toolkit.
-        "clear_on_exit": True,
+        "clear_on_exit": True,  # classic CLI: clear screen + scrollback (CSI 3J) before the exit summary
         "persist_prompts": True,  # one-line scrollback summary of resolved approval/clarify prompts
         "inline_diffs": True,     # inline diff previews for write_file/patch/skill_manage
         "inline_images": "auto",  # CLI/TUI transcript images (attachments, tool results): auto|kitty|iterm|unicode|off
